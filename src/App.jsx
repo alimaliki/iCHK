@@ -28,6 +28,7 @@ import { auth, db, functions, isSupabaseConfigured } from "./supabase";
 import { iraqGovernorates, iraqMapViewBox } from "./iraqGovernorates";
 import { governorateAliases, normalizeGovernorateText } from "./governorateAliases";
 import { readWorkspaceNavigation, saveWorkspaceNavigation } from "./workspaceNavigation";
+import { filterTasksByClosedDateRange } from "./taskDateRange";
 
 const SettingsContext = createContext(null);
 const TASK_SLA_MS = 4 * 60 * 60 * 1000;
@@ -88,6 +89,11 @@ const english = {
   "المتبقي عند الإغلاق": "REMAINING AT CLOSE",
   "وقت إغلاق المهمة": "Task close time",
   "تاريخ إغلاق المهمة": "CLOSED",
+  "تصفية حسب تاريخ الإغلاق": "Filter by close date",
+  "من تاريخ الإغلاق": "Close date from",
+  "إلى تاريخ الإغلاق": "Close date to",
+  "مسح التواريخ": "Clear dates",
+  "لا توجد مهام مكتملة ضمن الفترة المحددة.": "No completed tasks in this date range.",
   "غير متوفر": "NOT AVAILABLE",
   "وقت الإغلاق غير مسجل": "CLOSE TIME NOT RECORDED",
   "حدد وقت إغلاق صالحاً.": "Set a valid close time.",
@@ -1441,22 +1447,40 @@ function TaskCaseCards({ tasks, onOpenTask, className }) {
 
 function TasksStatusPage({ tasks, status, onOpenTask }) {
   const t = useCopy();
+  const [closedFromDate, setClosedFromDate] = useState("");
+  const [closedToDate, setClosedToDate] = useState("");
   const statuses = {
     progress: { title: "قيد التنفيذ", label: "قيد التنفيذ", filter: (task) => task.status === "open" },
     onHold: { title: "معلّقة", label: "معلّقة", filter: (task) => task.status === "onHold" },
     completed: { title: "مكتملة", label: "مكتملة", filter: (task) => task.status === "done" },
   };
   const current = statuses[status] || statuses.progress;
-  const visible = tasks.filter(current.filter);
+  const matchingStatus = tasks.filter(current.filter);
+  const visible = status === "completed"
+    ? filterTasksByClosedDateRange(matchingStatus, closedFromDate, closedToDate)
+    : matchingStatus;
   return (
     <section className="tasks-status-page">
       <header className="tasks-status-header">
         <div><span>{t("المهام")}</span><h1>{t(current.title)}</h1><p>{t(current.label)} · {visible.length} {t("مهام")}</p></div>
       </header>
+      {status === "completed" && (
+        <div className="tasks-status-filters" role="group" aria-label={t("تصفية حسب تاريخ الإغلاق")}>
+          <label>
+            <span>{t("من تاريخ الإغلاق")}</span>
+            <input type="date" value={closedFromDate} max={closedToDate || undefined} onChange={(event) => setClosedFromDate(event.target.value)} />
+          </label>
+          <label>
+            <span>{t("إلى تاريخ الإغلاق")}</span>
+            <input type="date" value={closedToDate} min={closedFromDate || undefined} onChange={(event) => setClosedToDate(event.target.value)} />
+          </label>
+          <button type="button" onClick={() => { setClosedFromDate(""); setClosedToDate(""); }} disabled={!closedFromDate && !closedToDate}>{t("مسح التواريخ")}</button>
+        </div>
+      )}
       {visible.length ? (
         <TaskCaseCards tasks={visible} onOpenTask={onOpenTask} className="tasks-status-grid" />
       ) : (
-        <div className="members-empty-state"><AppIcon name="task" size={24} /><strong>{t("لا توجد مهام بهذه الحالة.")}</strong></div>
+        <div className="members-empty-state"><AppIcon name="task" size={24} /><strong>{t(status === "completed" && (closedFromDate || closedToDate) ? "لا توجد مهام مكتملة ضمن الفترة المحددة." : "لا توجد مهام بهذه الحالة.")}</strong></div>
       )}
     </section>
   );
