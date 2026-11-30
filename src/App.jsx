@@ -74,7 +74,7 @@ const english = {
   "معرّف FMS": "FMS ID",
   "القسم": "Department",
   "المنطقة": "Region",
-  "FDT": "FDT",
+  "SITE": "SITE",
   "EFU": "EFU",
   "الصيانة": "Maintenance",
   "حالة الكيس": "Case status",
@@ -558,7 +558,7 @@ function createTaskTitle(caseDetails, taskNumber) {
   const identifier = caseDetails.src
     ? `SRC ${caseDetails.src}`
     : caseDetails.fdt
-      ? `FDT ${caseDetails.fdt}`
+      ? `SITE ${caseDetails.fdt}`
       : caseDetails.region || taskNumber;
   return identifier.slice(0, 160);
 }
@@ -1203,7 +1203,7 @@ function CaseDetails({ task }) {
     ["رقم SRC", task.src],
     ["القسم", getLocalizedCaseValue(task.department, language)],
     ["المنطقة", getLocalizedRegion(task.region, language)],
-    ["FDT", task.fdt],
+    ["SITE", task.fdt],
     ["الوصف", task.description],
     ["EFU", task.efu],
     ["الصيانة", task.maintenance],
@@ -1246,7 +1246,7 @@ function CaseDetailsFields({ values, onChange, description, onDescriptionChange 
         {field("fmsId", "معرّف FMS", { type: "url", placeholder: "https://...", maxLength: 2048 })}
         {field("department", "القسم", { maxLength: 120 })}
         <label>{t("المنطقة")}<input value={values.region || ""} onChange={(event) => onChange("region", event.target.value)} maxLength="120" /><small>{t("تُحدَّد المحافظة تلقائياً حسب المنطقة.")}</small></label>
-        {field("fdt", "FDT", { maxLength: 120 })}
+        {field("fdt", "SITE", { maxLength: 120 })}
         <label>{t("الوصف")}<textarea value={description} onChange={(event) => onDescriptionChange(event.target.value)} rows="2" maxLength="2000" /></label>
         {field("efu", "EFU", { maxLength: 80 })}
         {field("maintenance", "الصيانة", { maxLength: 120 })}
@@ -1399,7 +1399,7 @@ function TaskCaseCards({ tasks, onOpenTask, className }) {
               {[
                 ["الصيانة", task.maintenance || "غير محدد"],
                 ["المنطقة", getLocalizedRegion(task.region, language) || "غير محدد"],
-                ["FDT", task.fdt || "غير محدد"],
+                ["SITE", task.fdt || "غير محدد"],
               ].map(([label, value]) => (
                 <div className="task-case-field" key={label}>
                   <span>{t(label)}</span><strong>{t(value)}</strong>
