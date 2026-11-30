@@ -1628,7 +1628,7 @@ function TeamMembersPage({ teams, members, onCreateMember, onUpdateMember, onDel
                         <span className="member-mini-avatar">{(member.name || "?").trim().slice(0, 1).toUpperCase()}</span>
                         <div>
                           <strong>{member.name}</strong>
-                          <small>{member.employeeId || t("بدون معرّف")} · {member.phone || t("لا يوجد رقم")}</small>
+                          <small>{member.employeeId || t("بدون معرّف")} · {member.username || member.phone || t("لا يوجد رقم")}</small>
                         </div>
                       </div>
                       <details className="actions-dropdown">
