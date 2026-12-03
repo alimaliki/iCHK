@@ -4,6 +4,7 @@ import { importFmsCase } from "./admin.js";
 
 function createAdmin(existingCase = null) {
   const inserted = [];
+  const updated = [];
   const query = {
     select() {
       return this;
@@ -16,6 +17,14 @@ function createAdmin(existingCase = null) {
     },
     limit() {
       return this;
+    },
+    update(record) {
+      updated.push(record);
+      return {
+        eq() {
+          return Promise.resolve({ error: null });
+        },
+      };
     },
     async maybeSingle() {
       return { data: existingCase, error: null };
@@ -34,6 +43,7 @@ function createAdmin(existingCase = null) {
   };
   return {
     inserted,
+    updated,
     from(table) {
       assert.equal(table, "tasks");
       return query;
@@ -64,11 +74,40 @@ test("imports an FMS case with iCHK task defaults and mapped governorate", async
 });
 
 test("does not import a case whose SRC already exists", async () => {
-  const admin = createAdmin({ id: "FMS-existing" });
+  const admin = createAdmin({ id: "FMS-existing", status: "open" });
   const result = await importFmsCase(admin, "supervisor-id", { src: "SRC-123" });
 
-  assert.deepEqual(result, { alreadyExists: true, taskId: "FMS-existing" });
+  assert.deepEqual(result, { alreadyExists: true, reopened: false, taskId: "FMS-existing" });
   assert.equal(admin.inserted.length, 0);
+});
+
+test("reopens an existing completed case when it appears in FMS NEW", async () => {
+  const admin = createAdmin({ id: "FMS-done", status: "done" });
+  const result = await importFmsCase(admin, "supervisor-id", {
+    src: "P-26102420285669347",
+    region: "Nasria",
+    fdt: "FNS0471",
+  });
+
+  assert.deepEqual(result, { alreadyExists: true, reopened: true, taskId: "FMS-done" });
+  assert.equal(admin.updated.length, 1);
+  assert.equal(admin.updated[0].status, "open");
+  assert.equal(admin.updated[0].archived, false);
+  assert.equal(admin.updated[0].closed_at, null);
+});
+
+test("imports a basic NEW case even when optional FMS details are unavailable", async () => {
+  const admin = createAdmin();
+  const result = await importFmsCase(admin, "supervisor-id", {
+    src: "P-2612030001",
+    region: "Nasria",
+  });
+
+  assert.equal(result.imported, true);
+  assert.equal(admin.inserted.length, 1);
+  assert.equal(admin.inserted[0].src, "P-2612030001");
+  assert.equal(admin.inserted[0].fdt, "");
+  assert.equal(admin.inserted[0].status, "open");
 });
 
 test("rejects FMS links outside the expected task URL", async () => {

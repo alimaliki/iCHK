@@ -122,13 +122,11 @@ export async function importFmsCase(admin, supervisorId, input) {
 
   const { data: existing, error: existingError } = await admin
     .from("tasks")
-    .select("id")
+    .select("id,status")
     .ilike("src", src)
     .limit(1)
     .maybeSingle();
   if (existingError) throw existingError;
-  if (existing) return { alreadyExists: true, taskId: existing.id };
-
   const fmsUrlValue = readText(input.taskUrl || input.fms_id, "FMS URL", 2048);
   let fmsId = "";
   if (/^https?:\/\//i.test(fmsUrlValue)) {
@@ -154,6 +152,38 @@ export async function importFmsCase(admin, supervisorId, input) {
   const caseCreatedAt = caseCreatedAtValue ? new Date(caseCreatedAtValue) : null;
   if (caseCreatedAt && Number.isNaN(caseCreatedAt.getTime())) {
     throw invalidCase("Provide a valid case creation date.");
+  }
+
+  if (existing) {
+    const reopenData = {
+      title: `SRC ${src}`,
+      description: readText(input.description, "Description", 2000),
+      fms_id: fmsId,
+      department: readText(input.department, "Department", 120, "Support") || "Support",
+      region,
+      fdt: readText(input.fdt, "FDT", 120),
+      efu: readText(input.efu, "EFU", 80, "0") || "0",
+      maintenance: readText(input.maintenance, "Maintenance", 120),
+      case_status: readText(input.case_status || input.status, "Case status", 120, "Last Mile") || "Last Mile",
+      escalation: readText(input.escalation, "Escalation", 120, "Open") || "Open",
+      gr_request: input.gr_request === true || /^yes$/i.test(String(input.gr_request || "")) ? "yes" : "no",
+      case_created_at: caseCreatedAt?.toISOString() || null,
+      location: region,
+      governorates: [governorate],
+      governorate,
+    };
+    if (existing.status !== "open") {
+      reopenData.status = "open";
+      reopenData.archived = false;
+      reopenData.check_status = "none";
+      reopenData.closed_at = null;
+    }
+    const { error: reopenError } = await admin
+      .from("tasks")
+      .update(reopenData)
+      .eq("id", existing.id);
+    if (reopenError) throw reopenError;
+    return { alreadyExists: true, reopened: existing.status !== "open", taskId: existing.id };
   }
 
   const taskNumber = `FMS-${createHash("sha256").update(src.toLowerCase()).digest("hex").slice(0, 32).toUpperCase()}`;
