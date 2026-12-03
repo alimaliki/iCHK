@@ -41,47 +41,52 @@ export default async function handler(req, res) {
 
   const url = process.env.SUPABASE_URL;
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const syncSecret = process.env.FMS_SYNC_SECRET;
   if (!url || !serviceRoleKey) {
     return respond(res, 503, { code: "functions/internal", error: "Server-side Supabase settings are missing." });
   }
 
   const authorization = req.headers.authorization || "";
   const accessToken = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
-  if (!accessToken) return respond(res, 401, { error: "Sign in first." });
-
   const admin = createClient(url, serviceRoleKey, {
     auth: { autoRefreshToken: false, persistSession: false },
   });
-  const { data: userData, error: authError } = await admin.auth.getUser(accessToken);
-  if (authError || !userData.user) return respond(res, 401, { error: "Sign in first." });
-
-  const { data: profile, error: profileError } = await admin
-    .from("profiles")
-    .select("role")
-    .eq("id", userData.user.id)
-    .maybeSingle();
-  if (profileError) {
-    console.error("Could not verify supervisor permissions.", {
-      code: profileError.code,
-      message: profileError.message,
-      details: profileError.details,
-      hint: profileError.hint,
-    });
-    return respond(res, 500, { error: "Could not verify supervisor permissions." });
-  }
-  if (profile?.role !== "supervisor") {
-    return respond(res, 403, { code: "functions/permission-denied", error: "Only shift supervisors can perform this action." });
+  let supervisorId;
+  if (syncSecret && accessToken === syncSecret) {
+    const { data: syncProfile, error: syncProfileError } = await admin
+      .from("profiles")
+      .select("id")
+      .eq("role", "supervisor")
+      .limit(1)
+      .maybeSingle();
+    if (syncProfileError) return respond(res, 500, { error: "Could not resolve the FMS sync supervisor." });
+    if (!syncProfile?.id) return respond(res, 503, { error: "No supervisor account is available for FMS sync." });
+    supervisorId = syncProfile.id;
+  } else {
+    if (!accessToken) return respond(res, 401, { error: "Sign in first." });
+    const { data: userData, error: authError } = await admin.auth.getUser(accessToken);
+    if (authError || !userData.user) return respond(res, 401, { error: "Sign in first." });
+    const { data: profile, error: profileError } = await admin
+      .from("profiles")
+      .select("role")
+      .eq("id", userData.user.id)
+      .maybeSingle();
+    if (profileError) return respond(res, 500, { error: "Could not verify supervisor permissions." });
+    if (profile?.role !== "supervisor") {
+      return respond(res, 403, { code: "functions/permission-denied", error: "Only shift supervisors can perform this action." });
+    }
+    supervisorId = userData.user.id;
   }
 
   const { operation, ...input } = req.body || {};
   try {
     let result;
     if (operation === "createTeam") {
-      result = await createTeam(admin, userData.user.id, input);
+      result = await createTeam(admin, supervisorId, input);
     } else if (operation === "createTeamAccount") {
-      result = await createTeamAccount(admin, userData.user.id, input);
+      result = await createTeamAccount(admin, supervisorId, input);
     } else if (operation === "importFmsCase") {
-      result = await importFmsCase(admin, userData.user.id, input.case);
+      result = await importFmsCase(admin, supervisorId, input.case);
     } else if (operation === "updateTeamAccount") {
       result = await updateTeam(admin, input);
     } else if (operation === "setTeamAvailability") {
